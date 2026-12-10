@@ -45,15 +45,11 @@ def parts():
     bar = Box(_mm(mm.X_LEN), _mm(mm.X_W), _mm(mm.BASE_H), align=bottom)
     mark_x = Rot(0, 0, 45) * bar + Rot(0, 0, -45) * bar + grip
 
-    # Board: the plate, with the grid lines cut into its top face as grooves.
-    grid = mm.CELLS * mm.CELL
-    side = grid + 2 * mm.BORDER
-    board = Box(_mm(side), _mm(side), _mm(mm.THICKNESS), align=bottom)
-    top = _mm(mm.THICKNESS)
-    for off in mm.line_offsets():
-        for sx, sy, x, y in ((grid, mm.LINE_W, 0, off), (mm.LINE_W, grid, off, 0)):
-            groove = Box(_mm(sx), _mm(sy), _mm(mm.LINE_DEPTH) * 2)
-            board = board - Pos(_mm(x), _mm(y), top) * groove
+    # Board: no plate, only the four grid lines, as bars crossing at right angles (one piece).
+    board = None
+    for (sx, sy), (x, y) in mm.board_bars():
+        bar = Pos(_mm(x), _mm(y), 0) * Box(_mm(sx), _mm(sy), _mm(mm.LINE_H), align=bottom)
+        board = bar if board is None else board + bar
 
     return {'tictactoe_board': board, 'mark_x': mark_x, 'mark_o': mark_o}
 

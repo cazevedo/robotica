@@ -11,10 +11,11 @@ except these:
 | `launch/lite6_beside_table_gazebo.launch.py` | `add_gripper` defaults to `true` (upstream `false`) |
 | `launch/_robot_beside_table_gazebo.launch.py` | `lab_fix_lite_gripper()`: the Lite gripper can move in Gazebo Harmonic |
 | `config/lite_gripper_controllers.yaml`, `CMakeLists.txt` | the gripper's controller (new file, installed with `config/`) |
+| `launch/_robot_beside_table_gazebo.launch.py` | starts `lite6_tictactoe`'s `spawn_board` (`spawn_board:=false` leaves the table empty) |
 
 **The yaw.** Upstream spawns the Lite 6 on the edge of the table, facing off it. With the yaw changed
-it faces −y, onto the table, where `lite6_checkers` puts the checkerboard (`-0.2, -0.74`: 0.24 m in
-front of the base axis). Both `lab sim` and `lab sim-lite` use this launch file. Only the `gz` branch
+it faces −y, onto the table, where `lite6_tictactoe` puts the tic-tac-toe board (`-0.2, -0.74`: 0.24 m
+in front of the base axis). Both `lab sim` and `lab sim-lite` use this launch file. Only the `gz` branch
 of the launch file is changed; the `ignition` and classic Gazebo branches are not used here.
 
 **The gravity.** Upstream turned it off in 2022 (`humble: change gravity from [0 0 -9.81] to
@@ -23,6 +24,11 @@ pushed would keep sliding, because friction needs a weight to act on. With it on
 controller of the arm still holds its pose: 0.1 mrad of drift after ten idle seconds, and 0.2 mrad
 of error at the end of a move. If you ever see the arm sag in your own controller, this is the
 first thing to suspect.
+
+**The board.** The upstream world is hard-coded, so the launch file starts `lite6_tictactoe`'s
+`spawn_board`, which waits for Gazebo, puts the board and its marks into the running world, and
+exits (until 2026-12-10 `docker/lab` did this for the checkerboard of `lite6_checkers`, now in
+`archive/`). If `lite6_tictactoe` is not built, the simulation starts without the board and says so.
 
 **The gripper.** The lab's arms carry the Lite gripper, so the simulation does too: `lab sim-lite`
 and `lab sim` fit it by default (`lab sim` through the lab's copy of `xarm_moveit_config`, see its

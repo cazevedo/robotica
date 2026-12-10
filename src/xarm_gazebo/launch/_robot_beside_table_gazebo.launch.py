@@ -21,6 +21,38 @@ from launch_ros.substitutions import FindPackageShare
 from launch.event_handlers import OnProcessExit, OnProcessStart
 from launch.actions import OpaqueFunction
 from uf_ros_lib.uf_robot_utils import get_xacro_content, generate_ros2_control_params_temp_file
+import re
+from tempfile import NamedTemporaryFile
+
+
+# --- Lab change: the Lite 6 gripper in Gazebo Harmonic (see LAB.md) -----------
+# Upstream xarm_ros2 (jazzy) loads the Lite gripper (add_gripper:=true) but cannot
+# move it in Gazebo Harmonic: xarm_controller ships no lite_gripper_controllers.yaml,
+# so lite_gripper_traj_controller has no type, and the URDF names the mimic plugin
+# of finger_joint2 in a way gz-sim does not accept. Both are fixed here, in the
+# robot_description, so the image's packages stay untouched.
+LITE_GRIPPER_MIMIC_PLUGIN = 'gz::sim::systems::GazeboMimicJointPlugin'
+
+
+def lab_fix_lite_gripper(xml):
+    if 'uflite_gripper_link' not in xml:
+        return xml
+    xml = re.sub(r'name="([^"]*)finger_joint2mimic_joint_plugin"',
+                 'name="{}"'.format(LITE_GRIPPER_MIMIC_PLUGIN), xml)
+    match = re.search(r'<parameters>([^<]+)</parameters>', xml)
+    if not match:
+        return xml
+    with open(match.group(1).strip(), 'r') as f:
+        params = yaml.safe_load(f)
+    with open(os.path.join(get_package_share_directory('xarm_gazebo'), 'config', 'lite_gripper_controllers.yaml'), 'r') as f:
+        gripper = yaml.safe_load(f)
+    params['controller_manager']['ros__parameters'].update(gripper['controller_manager']['ros__parameters'])
+    for name, value in gripper.items():
+        if name != 'controller_manager':
+            params[name] = value
+    with NamedTemporaryFile(mode='w', prefix='launch_params_', delete=False) as h:
+        yaml.dump(params, h, default_flow_style=False)
+    return xml.replace(match.group(0), '<parameters>{}</parameters>'.format(h.name))
 
     
 def launch_setup(context, *args, **kwargs):
@@ -132,6 +164,8 @@ def launch_setup(context, *args, **kwargs):
         moveit_config_dict = robot_description
     else:
         robot_description = {'robot_description': moveit_config_dict['robot_description']}
+    # Lab change: make the Lite gripper movable in Gazebo Harmonic (see lab_fix_lite_gripper)
+    robot_description = {'robot_description': lab_fix_lite_gripper(robot_description['robot_description'])}
 
     # robot state publisher node
     robot_state_publisher_node = Node(

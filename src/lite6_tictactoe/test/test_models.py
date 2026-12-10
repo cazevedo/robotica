@@ -36,7 +36,7 @@ def test_the_handle_fits_the_gripper_and_the_fingertips_clear_the_bars():
 
 def test_the_marks_fit_a_cell():
     for name in sb.KINDS:
-        assert 2 * mm.footprint_radius(name) < mm.CELL - 0.008
+        assert 2 * mm.footprint_radius(name) < mm.CELL - mm.LINE_W - 0.002   # inside the bars
 
 
 @pytest.mark.parametrize('name', ['tictactoe_board', 'mark_x', 'mark_o'])
@@ -59,7 +59,7 @@ def _stl_bounds(path):
 @pytest.mark.parametrize('name,size', [
     ('mark_o', (mm.GRIP_D, mm.GRIP_D, mm.GRIP_TOP)),
     ('mark_x', (None, None, mm.GRIP_TOP)),
-    ('tictactoe_board', (mm.CELLS * mm.CELL + 2 * mm.BORDER,) * 2 + (mm.THICKNESS,)),
+    ('tictactoe_board', (mm.CELLS * mm.CELL,) * 2 + (mm.LINE_H,)),
 ])
 def test_the_printable_meshes_have_the_dimensions_in_mm(name, size):
     b = _stl_bounds(ROOT / 'print' / f'{name}.stl')
@@ -85,9 +85,9 @@ def test_supply_is_5_x_and_4_o_off_the_board():
     s = sb.supply()
     assert sum(k == 'mark_x' for k, _, _ in s.values()) == 5
     assert sum(k == 'mark_o' for k, _, _ in s.values()) == 4
-    plate_half = mm.CELLS * mm.CELL / 2 + mm.BORDER
+    grid_half = mm.CELLS * mm.CELL / 2
     for kind, x, y in s.values():
-        assert abs(y) - mm.footprint_radius(kind) > plate_half    # clear of the plate
+        assert abs(y) - mm.footprint_radius(kind) > grid_half + 0.010   # clear of the grid
     # neighbours in a row do not touch: an X's bars lie at 45 deg to the row
     x_half_width = (mm.X_LEN / 2 + mm.X_W / 2) / 2 ** 0.5
     assert sb.SUPPLY_PITCH > 2 * x_half_width + 0.002
@@ -101,3 +101,12 @@ def test_cells_parse():
     assert sb.parse_cell('C3') == (2, 2)
     with pytest.raises(ValueError):
         sb.parse_cell('d1')
+
+
+def test_the_board_is_only_its_lines_and_the_paper_board_exists():
+    assert len(mm.board_bars()) == 2 * (mm.CELLS - 1)
+    assert mm.LINE_W >= 0.005 and mm.LINE_H >= 0.003          # sturdy once printed
+    fingertips = GRASP_TCP_HEIGHT - FINGERTIP_BEYOND_TCP
+    assert fingertips > mm.LINE_H + 0.003                    # the fingers pass over the bars
+    pdf = ROOT / 'print' / 'tictactoe_board_paper.pdf'
+    assert pdf.read_bytes()[:5] == b'%PDF-'

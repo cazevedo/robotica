@@ -18,7 +18,7 @@ import subprocess
 import sys
 import time
 
-from lite6_tictactoe.make_models import CELLS, FILES, THICKNESS, cell_centre
+from lite6_tictactoe.make_models import CELLS, FILES, cell_centre
 
 # World coordinates (m, rad). The lab's xarm_gazebo (src/xarm_gazebo) spawns the robot base at
 # (-0.2, -0.5, 1.021) with a yaw of -1.571, on the edge of a table (x -0.75..0.75,
@@ -27,14 +27,14 @@ from lite6_tictactoe.make_models import CELLS, FILES, THICKNESS, cell_centre
 # to 0.33 m from it. Change the robot's yaw and this together.
 DEFAULT_X = -0.20
 DEFAULT_Y = -0.74
-DEFAULT_Z = 1.015 + THICKNESS   # tabletop + plate: the playing surface
+DEFAULT_Z = 1.015               # the tabletop: the board has no plate, the marks stand on the table
 DEFAULT_YAW = -math.pi / 2
 WORLD = 'default'               # the <world name=...> of xarm_gazebo/worlds/table_gz.world
 DROP = 0.0005                   # m, a mark is released this far above its surface and settles
 
 KINDS = ('mark_x', 'mark_o')
 # Where the marks wait, in the board frame, on the table: rows parallel to the board's x axis,
-# 140 mm to each side of its centre line (the plate ends at 100 mm), 45 mm apart.
+# 140 mm to each side of its centre line (the grid ends at 90 mm), 45 mm apart.
 SUPPLY_Y = 0.140
 SUPPLY_PITCH = 0.045
 SUPPLY_COUNT = {'mark_x': 5, 'mark_o': 4}
@@ -77,16 +77,16 @@ def model_file(model):
     return f'{get_package_share_directory("lite6_tictactoe")}/models/{model}/model.sdf'
 
 
-def mark_entity(board, kind, bx, by, name, on_board=True):
+def mark_entity(board, kind, bx, by, name):
     x, y = to_world(board, bx, by)
-    z = board[2] + DROP - (0.0 if on_board else THICKNESS)
+    z = board[2] + DROP                 # cells and supply places alike are on the table
     # A mark takes the board's yaw, so an X's bars lie along the diagonals of the cells.
     return entity(model_file(kind), name, x, y, z, board[3])
 
 
 def marks_request(board):
     """One EntityFactory_V with the 9 marks in their supply rows."""
-    return ' '.join(f'data {{{mark_entity(board, kind, bx, by, name, on_board=False)}}}'
+    return ' '.join(f'data {{{mark_entity(board, kind, bx, by, name)}}}'
                     for name, (kind, bx, by) in supply().items())
 
 

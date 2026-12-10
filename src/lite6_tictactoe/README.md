@@ -8,9 +8,10 @@ after Gazebo opens, and the camera of the Gazebo window moves to look at the rob
 
 ## The board
 
-**3 × 3 cells of 60 mm: a 180 mm × 180 mm grid**, on a plate of 200 mm × 200 mm × 4 mm. The grid
-lines are 2 mm wide; on the printed plate they are grooves 1 mm deep, in the simulation dark
-strips. Cells are named **a1 .. c3**: file a..c from the robot's left to its right, rank 1..3
+**3 × 3 cells of 60 mm: a 180 mm × 180 mm grid**, and nothing else: no plate. The board is its
+four grid lines, bars 6 mm wide and 4 mm high crossing at right angles, one piece lying on the
+table; the marks stand on the table, in the 54 mm left inside each cell. The same grid can be
+printed on paper instead (`print/tictactoe_board_paper.pdf`). Cells are named **a1 .. c3**: file a..c from the robot's left to its right, rank 1..3
 from the robot outwards (b2 is the centre).
 
 ## The marks
@@ -33,9 +34,9 @@ nothing), and the action still reports success: read `/joint_states` to know whe
 held. **Release with the mark resting on the surface** (`link_tcp` back at 17 mm): released 1 mm
 above it, the mark drops and the opening fingers drag it up to about 3 mm.
 
-Measured in Gazebo (`lab sim`, 2026-12-10): X and O picked from the supply rows and placed on
-a1, a2, a3, c1, c3, with no slip while lifted 63 mm, released 1 mm above the board: within 3.4 mm
-of the cell centre. Released on the surface instead (3 trials), within 1.6 mm of the target. Every
+Measured in Gazebo (`lab sim`, 2026-12-10, the board of grid lines only): X and O picked from the
+supply rows and placed on a1, a2, b1, b2, c2, c3, with no slip while lifted and, released on the
+table, within 1.6 mm of the cell centre. Earlier, released 1 mm above the surface, up to 3.4 mm. Every
 cell and every supply place has an inverse kinematic solution with the
 tool vertical at 17 mm and at 60 mm, the nearest joint limit 30° away.
 
@@ -45,18 +46,18 @@ tool vertical at 17 mm and at 60 mm, the nearest joint limit 30° away.
 |---|---|
 | Table | top at z = 1.015 |
 | Robot base | (−0.2, −0.5, 1.021), yaw −90°: it faces −y, onto the table |
-| Board | centre (−0.20, −0.74), playing surface at z = 1.019, yaw −90°: on the robot's axis, centre 0.24 m from the base axis, the grid from 0.15 m to 0.33 m |
+| Board | centre (−0.20, −0.74), playing surface the table, z = 1.015, yaw −90°: on the robot's axis, centre 0.24 m from the base axis, the grid from 0.15 m to 0.33 m |
 | X supply | `x1` .. `x5`, on the table, a row 140 mm to the robot's left of the board centre line, 45 mm apart |
 | O supply | `o1` .. `o4`, the same on the robot's right |
 
-The board frame (model origin) is the centre of the grid on the playing surface: `x` from the
+The board frame (model origin) is the centre of the grid on the playing surface (the table): `x` from the
 robot outwards, `y` to the robot's left, `z` up. Cell (file `i`, rank `j`), counted from 0, has
 its centre at `x = (j − 1)·0.06`, `y = (1 − i)·0.06`. A mark's origin is the centre of its
 underside, `z` up along the handle.
 
 ```bash
 ros2 run lite6_tictactoe spawn_mark mark_x b2        # one more mark, on a cell
-ros2 run lite6_tictactoe spawn_board --x -0.2 --y -0.74 --z 1.019 --yaw -1.5708   # another pose
+ros2 run lite6_tictactoe spawn_board --x -0.2 --y -0.74 --z 1.015 --yaw -1.5708   # another pose
 ```
 
 `spawn_board` takes `--no-marks` and `--no-camera`. To try another pose, start the simulation
@@ -65,18 +66,20 @@ with `spawn_board:=false` (for example `lab sim-lite spawn_board:=false`) and ru
 ## Printing (real cell)
 
 The files are in `print/`: `tictactoe_board` (once), `mark_x` (5), `mark_o` (4), each as `.stl`
-to slice and `.step` to open in a CAD tool, in millimetres, each one closed solid, flat side down.
-See `print/README.md`.
+to slice and `.step` to open in a CAD tool, in millimetres, each one closed solid, flat side down;
+and `tictactoe_board_paper.pdf`, the grid on A4 for an ordinary printer instead of the printed
+board. See `print/README.md`.
 
 ## Changing a dimension
 
 Every dimension is in `lite6_tictactoe/make_models.py`. Change it there, then regenerate the
-models and the parts (the parts are drawn with build123d, a Python CAD library), and `lab build`:
+models, the parts (drawn with build123d, a Python CAD library) and the paper board, and `lab build`:
 
 ```bash
 cd ~/dev_ws/src/lite6_tictactoe
 python3 -m lite6_tictactoe.make_models models/
 pip install build123d && python3 -m lite6_tictactoe.make_cad .
+python3 -m lite6_tictactoe.make_paper .
 ```
 
 The tests in `test/` fail if a file and the generator disagree, or if the handle no longer fits

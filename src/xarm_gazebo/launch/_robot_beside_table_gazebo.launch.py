@@ -10,6 +10,8 @@ import os
 import yaml
 from pathlib import Path
 from ament_index_python import get_package_share_directory
+from ament_index_python.packages import PackageNotFoundError
+from launch.actions import LogInfo
 from launch.launch_description_sources import load_python_launch_file_as_module
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument, RegisterEventHandler
@@ -206,8 +208,8 @@ def launch_setup(context, *args, **kwargs):
                 '-y', '-0.54' if robot_type.perform(context) == 'uf850' else '-0.5',
                 '-z', '1.021',
                 # LAB CHANGE (upstream: '1.571'). Upstream turns the robot to face +y, off the edge
-                # of the table. -1.571 turns it to face -y, onto the table, towards the checkerboard
-                # of lite6_checkers (centre 0.24 m in front of the base axis). See src/xarm_gazebo/LAB.md.
+                # of the table. -1.571 turns it to face -y, onto the table, towards the tic-tac-toe
+                # board of lite6_tictactoe (centre 0.24 m in front of the base axis). See src/xarm_gazebo/LAB.md.
                 '-Y', '-1.571',
                 # '-allow_renaming', 'true'
             ],
@@ -403,6 +405,15 @@ def launch_setup(context, *args, **kwargs):
                 on_start=gz_bridge,
             )
         ))
+        # Lab change: the tic-tac-toe board and its marks (package lite6_tictactoe). The upstream
+        # worlds are hard-coded, so they are spawned into the running one: the spawner waits for
+        # Gazebo, puts them in, and exits. spawn_board:=false leaves the table empty. See LAB.md.
+        if LaunchConfiguration('spawn_board', default='true').perform(context).lower() == 'true':
+            try:
+                get_package_share_directory('lite6_tictactoe')
+                nodes.append(Node(package='lite6_tictactoe', executable='spawn_board', output='screen'))
+            except PackageNotFoundError:
+                nodes.append(LogInfo(msg='lite6_tictactoe is not built: no tic-tac-toe board. Run  lab build  and open a new shell.'))
 
     if len(controller_nodes) > 0:
         nodes.append(RegisterEventHandler(

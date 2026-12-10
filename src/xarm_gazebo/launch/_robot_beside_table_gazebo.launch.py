@@ -44,7 +44,12 @@ def lab_fix_lite_gripper(xml):
         return xml
     with open(match.group(1).strip(), 'r') as f:
         params = yaml.safe_load(f)
-    with open(os.path.join(get_package_share_directory('xarm_gazebo'), 'config', 'lite_gripper_controllers.yaml'), 'r') as f:
+    # Found next to this launch file, not through the install space: with --symlink-install a
+    # git pull already brings the new launch code, and the config must not need a rebuild too.
+    gripper_yaml = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'config', 'lite_gripper_controllers.yaml')
+    if not os.path.isfile(gripper_yaml):
+        gripper_yaml = os.path.join(get_package_share_directory('xarm_gazebo'), 'config', 'lite_gripper_controllers.yaml')
+    with open(gripper_yaml, 'r') as f:
         gripper = yaml.safe_load(f)
     params['controller_manager']['ros__parameters'].update(gripper['controller_manager']['ros__parameters'])
     for name, value in gripper.items():

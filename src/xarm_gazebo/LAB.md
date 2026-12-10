@@ -9,7 +9,7 @@ except these:
 | `launch/_robot_beside_table_gazebo.launch.py` | the Gazebo spawn yaw of the robot, `-Y 1.571` → `-Y -1.571` |
 | `worlds/table_gz.world` | gravity, `0 0 0` → `0 0 -9.81` |
 | `launch/lite6_beside_table_gazebo.launch.py` | `add_gripper` defaults to `true` (upstream `false`) |
-| `launch/_robot_beside_table_gazebo.launch.py` | `lab_fix_lite_gripper()`: the Lite gripper can move in Gazebo Harmonic |
+| `launch/_robot_beside_table_gazebo.launch.py` | `lab_fix_lite_gripper()`: the Lite gripper can move in Gazebo Harmonic, and its fingers sit 4 mm further out (`lab_widen_lite_gripper()`) |
 | `config/lite_gripper_controllers.yaml`, `CMakeLists.txt` | the gripper's controller (new file, installed with `config/`) |
 | `launch/_robot_beside_table_gazebo.launch.py` | starts `lite6_tictactoe`'s `spawn_board` (`spawn_board:=false` leaves the table empty) |
 
@@ -44,6 +44,14 @@ finger mirrors the first). Open and close it with the action
 `/lite_gripper_traj_controller/follow_joint_trajectory` on `finger_joint1`: 0 is closed,
 0.0089 m is open (each finger moves 8.9 mm, 17.8 mm in all). Measured in Gazebo: both fingers at
 ±8.9 mm open, ±4.0 mm for 0.004, 0 closed.
+
+**The finger gap.** Upstream, the gap between the fingers runs from about 4.8 mm (closed) to 22.6 mm
+(open), measured by grasping cylinders in Gazebo. The lab's real gripper does not hold 11 mm and
+holds 25 mm, so `lab_widen_lite_gripper()` moves each finger 4 mm outwards (the origins of
+`finger_joint1` and `finger_joint2`): the simulated gap runs from about 12.8 mm to 30.6 mm, with the
+same travel. This value is provisional until the real gap is measured; it is
+`LITE_GRIPPER_FINGER_SHIFT` in the launch file. MoveIt's own model of the gripper (`lab sim`) is not
+widened: it only draws the fingers in RViz and checks them for collisions.
 
 To go back to upstream, delete this folder and run `lab build`; to see what differs from the image:
 

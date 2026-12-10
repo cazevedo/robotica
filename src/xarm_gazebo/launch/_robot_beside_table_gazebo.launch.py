@@ -34,6 +34,23 @@ from tempfile import NamedTemporaryFile
 # of finger_joint2 in a way gz-sim does not accept. Both are fixed here, in the
 # robot_description, so the image's packages stay untouched.
 LITE_GRIPPER_MIMIC_PLUGIN = 'gz::sim::systems::GazeboMimicJointPlugin'
+# The upstream model's fingers close to a gap of about 4.8 mm and open to 22.6 mm (measured in
+# Gazebo); the lab's real gripper does not hold 11 mm and holds 25 mm (2026-12-10). Each finger is
+# moved outwards by this much, so the simulated gap runs from about 12.8 mm to 30.6 mm with the same
+# 8.9 mm of travel per finger. PROVISIONAL: to be set from the real gripper's measured gap.
+LITE_GRIPPER_FINGER_SHIFT = 0.004   # m
+
+
+def lab_widen_lite_gripper(xml, shift=LITE_GRIPPER_FINGER_SHIFT):
+    """Move the origin of finger_joint1 by +shift and of finger_joint2 by -shift along y."""
+    def move(match):
+        x, y, z = (float(v) for v in match.group(3).split())
+        y += shift if match.group(2) == '1' else -shift
+        return '{}{} {} {}{}'.format(match.group(1), x, y, z, match.group(4))
+    pattern = r'(<joint name="[^"]*finger_joint([12])"(?:(?!</joint>).)*?<origin[^>]*?xyz=")([^"]+)(")'
+    xml, n = re.subn(pattern, move, xml, flags=re.S)
+    assert n == 2, 'lab_widen_lite_gripper: expected two finger joints, found {}'.format(n)
+    return xml
 
 
 def lab_fix_lite_gripper(xml):
@@ -41,6 +58,7 @@ def lab_fix_lite_gripper(xml):
         return xml
     xml = re.sub(r'name="([^"]*)finger_joint2mimic_joint_plugin"',
                  'name="{}"'.format(LITE_GRIPPER_MIMIC_PLUGIN), xml)
+    xml = lab_widen_lite_gripper(xml)
     match = re.search(r'<parameters>([^<]+)</parameters>', xml)
     if not match:
         return xml

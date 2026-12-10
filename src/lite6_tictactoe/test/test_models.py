@@ -10,7 +10,10 @@ from lite6_tictactoe import make_models as mm
 from lite6_tictactoe import spawn_board as sb
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-GRIPPER_OPENING = 0.016         # m, Lite gripper
+# The simulated Lite gripper, as the lab's xarm_gazebo widens it to match the real one (which holds
+# 25 mm and not 11 mm): gap between the fingers, closed and open (provisional, see its LAB.md).
+GRIPPER_CLOSED = 0.0128         # m
+GRIPPER_OPEN = 0.0306           # m
 FINGERTIP_BEYOND_TCP = 0.006    # m, the fingertips reach about 6 mm beyond link_tcp (measured in Gazebo)
 GRASP_TCP_HEIGHT = 0.017        # m, link_tcp above the board when grasping
 
@@ -22,16 +25,18 @@ def test_grid_is_3_by_3_cells_of_60_mm():
     assert mm.line_offsets() == pytest.approx([-0.030, 0.030])
 
 
-def test_the_handle_fits_the_gripper_and_the_fingertips_clear_the_base():
-    assert mm.GRIP_D < GRIPPER_OPENING - 0.004               # 2 mm or more each side
+def test_the_handle_fits_the_gripper_and_the_fingertips_clear_the_bars():
+    assert mm.GRIP_D < GRIPPER_OPEN - 0.004                  # 2 mm or more each side when open
+    assert mm.GRIP_D > GRIPPER_CLOSED + 0.004                # and the fingers still squeeze it
     fingertips = GRASP_TCP_HEIGHT - FINGERTIP_BEYOND_TCP
-    assert fingertips > mm.BASE_H + 0.003                    # over the ring and the bars at any yaw
+    assert fingertips > mm.BASE_H + 0.003                    # over the X's bars at any yaw
     assert mm.GRIP_TOP - fingertips > 0.010                  # and 10 mm or more of handle to hold
+    assert mm.O_BORE < mm.GRIP_D - 0.008                     # the O's wall is 5 mm or more
 
 
 def test_the_marks_fit_a_cell():
-    assert mm.O_D < mm.CELL - 0.015
-    assert mm.X_LEN < mm.CELL - 0.015
+    for name in sb.KINDS:
+        assert 2 * mm.footprint_radius(name) < mm.CELL - 0.008
 
 
 @pytest.mark.parametrize('name', ['tictactoe_board', 'mark_x', 'mark_o'])
@@ -52,7 +57,7 @@ def _stl_bounds(path):
 
 
 @pytest.mark.parametrize('name,size', [
-    ('mark_o', (mm.O_D, mm.O_D, mm.GRIP_TOP)),
+    ('mark_o', (mm.GRIP_D, mm.GRIP_D, mm.GRIP_TOP)),
     ('mark_x', (None, None, mm.GRIP_TOP)),
     ('tictactoe_board', (mm.CELLS * mm.CELL + 2 * mm.BORDER,) * 2 + (mm.THICKNESS,)),
 ])
@@ -62,6 +67,7 @@ def test_the_printable_meshes_have_the_dimensions_in_mm(name, size):
     for axis, s in enumerate(size):
         if s is not None:
             assert b[axis][1] - b[axis][0] == pytest.approx(s * 1000, abs=0.05)
+    assert (ROOT / 'print' / f'{name}.step').is_file()
     if name.startswith('mark_'):
         assert (ROOT / 'models' / name / 'meshes' / f'{name}.stl').read_bytes() == \
             (ROOT / 'print' / f'{name}.stl').read_bytes()
@@ -70,8 +76,8 @@ def test_the_printable_meshes_have_the_dimensions_in_mm(name, size):
 def test_the_marks_have_a_few_grams_and_a_low_centre_of_mass():
     for name in sb.KINDS:
         m, zc, ixx, izz = mm.mass_properties(name)
-        assert 0.003 < m < 0.015
-        assert 0 < zc < mm.GRIP_TOP / 2
+        assert 0.003 < m < 0.030                             # tens of grams, light for 5 N of grip
+        assert 0 < zc <= mm.GRIP_TOP / 2 + 1e-9
         assert ixx > 0 and izz > 0
 
 
@@ -81,7 +87,11 @@ def test_supply_is_5_x_and_4_o_off_the_board():
     assert sum(k == 'mark_o' for k, _, _ in s.values()) == 4
     plate_half = mm.CELLS * mm.CELL / 2 + mm.BORDER
     for kind, x, y in s.values():
-        assert abs(y) - mm.O_D / 2 > plate_half              # clear of the plate
+        assert abs(y) - mm.footprint_radius(kind) > plate_half    # clear of the plate
+    # neighbours in a row do not touch: an X's bars lie at 45 deg to the row
+    x_half_width = (mm.X_LEN / 2 + mm.X_W / 2) / 2 ** 0.5
+    assert sb.SUPPLY_PITCH > 2 * x_half_width + 0.002
+    assert sb.SUPPLY_PITCH > mm.GRIP_D + 0.002
     names = sorted(s)
     assert names == ['o1', 'o2', 'o3', 'o4', 'x1', 'x2', 'x3', 'x4', 'x5']
 

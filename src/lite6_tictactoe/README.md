@@ -15,27 +15,29 @@ from the robot outwards (b2 is the centre).
 
 ## The marks
 
-Both marks have the **same handle: a cylinder of Ø 11 mm whose top is 25 mm above the board**.
-The Lite gripper opens to 16 mm and closes on it, so one grasp serves both marks. Around the
-handle, on the board, lies what tells them apart, **6 mm high**:
+Both marks are grasped the same way, on a **cylinder of Ø 25 mm whose top is 25 mm above the
+board**. The lab's Lite gripper does not close enough to hold 11 mm and holds 25 mm (tested on the
+real arm); the simulated gripper is widened to match (see `src/xarm_gazebo/LAB.md`).
 
 | Model | Shape | Mass (PLA, solid) |
 |---|---|---|
-| `mark_o` | a ring, Ø 40 mm outside, 6 mm wall, on a 2 mm floor that holds the handle | 9.0 g |
-| `mark_x` | two bars 44 mm × 8 mm crossed at right angles, the handle at the crossing | 6.9 g |
+| `mark_o` | a tube, Ø 25 mm outside, Ø 15 mm bore, 25 mm high: the whole mark is the handle | 9.7 g |
+| `mark_x` | two bars 50 mm × 8 mm, 6 mm high, crossed at right angles, with a solid Ø 25 mm cylinder at the crossing | 18.2 g |
 
 **Grasping.** Tool vertical, `link_tcp` **17 mm above the surface** the mark stands on, gripper
 open (`finger_joint1` = 0.0089), then closed (0). The fingertips reach about 6 mm beyond
-`link_tcp`, so they are then 11 mm above the surface: 5 mm over the ring and the bars at any yaw
-of the gripper, with 14 mm of handle between the fingers. Lower than about 15 mm, the fingertips
-land on the ring or the bars and the gripper does not close. Closed on a handle, `finger_joint1`
-stops at about 3.8 mm (0 means it closed on nothing), and the action still reports success: read
-`/joint_states` to know whether a mark is held.
+`link_tcp`, so they are then 11 mm above the surface: 5 mm over the X's bars at any yaw of the
+gripper, with 14 mm of cylinder between the fingers. Lower than about 15 mm, the fingertips land on
+the bars. Closed on a mark, `finger_joint1` stops at about 6.2-7 mm (0 means it closed on
+nothing), and the action still reports success: read `/joint_states` to know whether a mark is
+held. **Release with the mark resting on the surface** (`link_tcp` back at 17 mm): released 1 mm
+above it, the mark drops and the opening fingers drag it up to about 3 mm.
 
 Measured in Gazebo (`lab sim`, 2026-12-10): X and O picked from the supply rows and placed on
-a3, b1, b2, b3, c2, with no slip while lifted 63 mm, each put down within 0.5 mm of the cell
-centre. Every cell and every supply place has an inverse kinematic solution with the tool
-vertical at 17 mm and at 60 mm, the nearest joint limit 30° away.
+a1, a2, a3, c1, c3, with no slip while lifted 63 mm, released 1 mm above the board: within 3.4 mm
+of the cell centre. Released on the surface instead (3 trials), within 1.6 mm of the target. Every
+cell and every supply place has an inverse kinematic solution with the
+tool vertical at 17 mm and at 60 mm, the nearest joint limit 30° away.
 
 ## Where things are
 
@@ -62,18 +64,19 @@ with `spawn_board:=false` (for example `lab sim-lite spawn_board:=false`) and ru
 
 ## Printing (real cell)
 
-The files are in `print/`: `tictactoe_board.stl` (once), `mark_x.stl` (5), `mark_o.stl` (4), in
-millimetres, each one closed solid, flat side down. See `print/README.md`.
+The files are in `print/`: `tictactoe_board` (once), `mark_x` (5), `mark_o` (4), each as `.stl`
+to slice and `.step` to open in a CAD tool, in millimetres, each one closed solid, flat side down.
+See `print/README.md`.
 
 ## Changing a dimension
 
 Every dimension is in `lite6_tictactoe/make_models.py`. Change it there, then regenerate the
-models and the meshes, and `lab build`:
+models and the parts (the parts are drawn with build123d, a Python CAD library), and `lab build`:
 
 ```bash
 cd ~/dev_ws/src/lite6_tictactoe
 python3 -m lite6_tictactoe.make_models models/
-pip install manifold3d && python3 -m lite6_tictactoe.make_stl .
+pip install build123d && python3 -m lite6_tictactoe.make_cad .
 ```
 
 The tests in `test/` fail if a file and the generator disagree, or if the handle no longer fits

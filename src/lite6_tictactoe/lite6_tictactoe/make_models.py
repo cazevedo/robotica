@@ -4,22 +4,23 @@ The tic-tac-toe board of the challenge and its marks, X and O, as SDF models.
     3 x 3 cells of 60 mm  ->  a 180 mm x 180 mm grid
 
 This file is the single source of every dimension: models/*/model.sdf are its output, and
-make_stl.py builds the printable meshes (print/*.stl, and the marks' visual meshes) from the same
-numbers. To change a dimension, change it here and regenerate both:
+make_cad.py builds the printable parts (print/*.step and print/*.stl, and the marks' visual meshes)
+from the same numbers, with build123d. To change a dimension, change it here and regenerate both:
 
     python3 -m lite6_tictactoe.make_models models/
-    python3 -m lite6_tictactoe.make_stl .          # needs: pip install manifold3d
+    python3 -m lite6_tictactoe.make_cad .          # needs: pip install build123d
 
 The marks
 ---------
-Both marks have the same handle, a cylinder of D 11 mm whose top is 25 mm above the board: the
-Lite gripper opens to 16 mm and closes on it, so one grasp serves both marks. What tells them apart
-is what lies on the board around the handle, kept 6 mm high so that the fingertips pass over it at
-any yaw of the gripper. The fingertips reach about 6 mm beyond link_tcp, so with link_tcp 17 mm
-above the board they are 11 mm above it, 5 mm over the ring and the bars, and hold 14 mm of handle:
+Both marks are grasped on the same handle, a cylinder of D 25 mm whose top is 25 mm above the
+board, so one grasp serves both. The lab's Lite gripper does not close enough to hold 11 mm and
+holds 25 mm (tested on the real arm, 2026-12-10); its stroke is 16 mm. The fingertips reach about
+6 mm beyond link_tcp, so with link_tcp 17 mm above the board they are 11 mm above it, 5 mm over the
+X's bars at any yaw of the gripper, and hold 14 mm of handle:
 
-    O   a ring, D 40 mm outside, 6 mm wall, on a floor 2 mm thick that holds the handle.
-    X   two bars 44 mm long, 8 mm wide, crossed at right angles, with the handle at the crossing.
+    O   a tube, D 25 mm outside and D 15 mm inside, 25 mm high: the handle is the whole mark.
+    X   two bars 50 mm long, 8 mm wide, 6 mm high, crossed at right angles, with the handle (solid)
+        at the crossing.
 
 Frames (the model origins)
 --------------------------
@@ -43,13 +44,11 @@ LINE_W = 0.002          # m, width of a grid line, a groove in the printed plate
 LINE_DEPTH = 0.001      # m, depth of that groove
 
 # --- the marks ----------------------------------------------------------------------------------
-GRIP_D = 0.011          # m, handle diameter: the gripper opens to 16 mm
+GRIP_D = 0.025          # m, handle diameter: the real gripper holds 25 mm, not 11 mm
 GRIP_TOP = 0.025        # m, top of the handle above the board
-BASE_H = 0.006          # m, height of the ring and of the X's bars
-O_D = 0.040             # m, ring, outside diameter
-O_WALL = 0.006          # m, ring wall
-O_FLOOR = 0.002         # m, floor inside the ring, which holds the handle
-X_LEN = 0.044           # m, each bar, tip to tip
+O_BORE = 0.015          # m, inside diameter of the O tube
+BASE_H = 0.006          # m, height of the X's bars
+X_LEN = 0.050           # m, each bar, tip to tip
 X_W = 0.008             # m, bar width
 DENSITY = 1240.0        # kg/m^3, PLA (a print with infill is lighter; it does not matter for a grasp)
 MU = 0.5                # friction coefficient mark/board
@@ -66,6 +65,13 @@ def cell_centre(file_index, rank_index):
     """(x, y) of the centre of cell (file, rank), counted from 0, in the board frame."""
     half = (CELLS - 1) / 2.0
     return (rank_index - half) * CELL, (half - file_index) * CELL
+
+
+def footprint_radius(name):
+    """Radius of the circle around a mark's axis that holds its whole outline, seen from above."""
+    if name == 'mark_o':
+        return GRIP_D / 2
+    return math.hypot(X_LEN / 2, X_W / 2)
 
 
 def line_offsets():
@@ -98,12 +104,7 @@ def mass_properties(name):
     """(mass, z of the centre of mass, Ixx = Iyy, Izz) of a mark, from its solid parts."""
     rg = GRIP_D / 2
     if name == 'mark_o':
-        ro = O_D / 2
-        return _combine([
-            _cyl_part(ro, 0, O_FLOOR, 0),                           # floor
-            _cyl_part(ro, ro - O_WALL, BASE_H - O_FLOOR, O_FLOOR),  # ring wall above the floor
-            _cyl_part(rg, 0, GRIP_TOP - O_FLOOR, O_FLOOR),          # handle
-        ])
+        return _combine([_cyl_part(rg, O_BORE / 2, GRIP_TOP, 0)])  # the tube
     # X: the handle, full height, and four arms from its surface outwards (Ixx = Iyy by symmetry)
     arm = X_LEN / 2 - rg
     ma = DENSITY * arm * X_W * BASE_H
@@ -173,15 +174,15 @@ def mark_sdf(name):
     m, zc, ixx, izz = mass_properties(name)
     rgb = COLOURS[name]
     if name == 'mark_o':
-        # The ring is solid in the collision model: nothing ever reaches inside it (the fingertips
-        # stay above BASE_H), and a solid disc gives the physics engine simpler contacts.
-        coll = _cylinder('collision', 'base', O_D, BASE_H, BASE_H / 2, _friction())
+        # The tube is solid in the collision model: nothing ever reaches inside it, and a solid
+        # cylinder gives the physics engine simpler contacts (the mass is the tube's).
+        coll = _cylinder('collision', 'grip', GRIP_D, GRIP_TOP, GRIP_TOP / 2, _friction())
     else:
         coll = ''.join(_box('collision', f'bar{k}', (X_LEN, X_W, BASE_H), (0, 0, BASE_H / 2, yaw),
                             extra=_friction())
                        for k, yaw in enumerate((math.pi / 4, -math.pi / 4)))
-    coll += _cylinder('collision', 'grip', GRIP_D, GRIP_TOP - BASE_H, BASE_H + (GRIP_TOP - BASE_H) / 2,
-                      _friction())
+        coll += _cylinder('collision', 'grip', GRIP_D, GRIP_TOP - BASE_H, BASE_H + (GRIP_TOP - BASE_H) / 2,
+                          _friction())
     # The visual is the printable mesh itself (mm, hence the scale), so what is seen is what is printed.
     visual = ('      <visual name="body">\n'
               f'        <geometry><mesh><uri>meshes/{name}.stl</uri><scale>0.001 0.001 0.001</scale></mesh></geometry>\n'
@@ -225,7 +226,8 @@ def models():
         'mark_x': (mark_sdf('mark_x'), model_config(
             'mark_x', f'Tic-tac-toe X: two crossed bars {X_LEN * 1000:.0f} x {X_W * 1000:.0f} mm, {grip}.')),
         'mark_o': (mark_sdf('mark_o'), model_config(
-            'mark_o', f'Tic-tac-toe O: ring D {O_D * 1000:.0f} mm, {grip}.')),
+            'mark_o', f'Tic-tac-toe O: tube D {GRIP_D * 1000:.0f} mm outside, D {O_BORE * 1000:.0f} mm inside, '
+                      f'{GRIP_TOP * 1000:.0f} mm high, grasped on its outside.')),
     }
 
 

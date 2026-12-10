@@ -1,0 +1,245 @@
+"""
+The tic-tac-toe board of the challenge and its marks, X and O, as SDF models.
+
+    3 x 3 cells of 60 mm  ->  a 180 mm x 180 mm grid
+
+This file is the single source of every dimension: models/*/model.sdf are its output, and
+make_stl.py builds the printable meshes (print/*.stl, and the marks' visual meshes) from the same
+numbers. To change a dimension, change it here and regenerate both:
+
+    python3 -m lite6_tictactoe.make_models models/
+    python3 -m lite6_tictactoe.make_stl .          # needs: pip install manifold3d
+
+The marks
+---------
+Both marks have the same handle, a cylinder of D 11 mm whose top is 25 mm above the board: the
+Lite gripper opens to 16 mm and closes on it, so one grasp serves both marks. What tells them apart
+is what lies on the board around the handle, kept 6 mm high so that the fingertips pass over it at
+any yaw of the gripper. The fingertips reach about 6 mm beyond link_tcp, so with link_tcp 17 mm
+above the board they are 11 mm above it, 5 mm over the ring and the bars, and hold 14 mm of handle:
+
+    O   a ring, D 40 mm outside, 6 mm wall, on a floor 2 mm thick that holds the handle.
+    X   two bars 44 mm long, 8 mm wide, crossed at right angles, with the handle at the crossing.
+
+Frames (the model origins)
+--------------------------
+    board   centre of the grid, ON the playing surface (z = 0); the plate is below it.
+            x from the robot's side to the far side, y to the robot's left, z up: the board can be
+            laid with the yaw of a robot facing it. Cells are named a1 .. c3: file a..c (y
+            decreasing, a on the robot's left), rank 1..3 (x increasing, 1 nearest the robot).
+    mark    centre of the underside, z up along the handle. An X's bars lie along the diagonals of
+            its frame (+-45 deg from x).
+"""
+import math
+import pathlib
+import sys
+
+# --- the board ----------------------------------------------------------------------------------
+CELLS = 3
+CELL = 0.060            # m, cell side
+BORDER = 0.010          # m, plate beyond the grid on each side: 200 mm plate, fits a 220 mm print bed
+THICKNESS = 0.004       # m, plate thickness
+LINE_W = 0.002          # m, width of a grid line, a groove in the printed plate
+LINE_DEPTH = 0.001      # m, depth of that groove
+
+# --- the marks ----------------------------------------------------------------------------------
+GRIP_D = 0.011          # m, handle diameter: the gripper opens to 16 mm
+GRIP_TOP = 0.025        # m, top of the handle above the board
+BASE_H = 0.006          # m, height of the ring and of the X's bars
+O_D = 0.040             # m, ring, outside diameter
+O_WALL = 0.006          # m, ring wall
+O_FLOOR = 0.002         # m, floor inside the ring, which holds the handle
+X_LEN = 0.044           # m, each bar, tip to tip
+X_W = 0.008             # m, bar width
+DENSITY = 1240.0        # kg/m^3, PLA (a print with infill is lighter; it does not matter for a grasp)
+MU = 0.5                # friction coefficient mark/board
+
+LIGHT = (0.93, 0.90, 0.82)
+LINE = (0.15, 0.15, 0.15)
+COLOURS = {'mark_x': (0.75, 0.10, 0.10), 'mark_o': (0.10, 0.25, 0.70)}
+
+FILES = 'abc'
+
+
+# --- geometry helpers ---------------------------------------------------------------------------
+def cell_centre(file_index, rank_index):
+    """(x, y) of the centre of cell (file, rank), counted from 0, in the board frame."""
+    half = (CELLS - 1) / 2.0
+    return (rank_index - half) * CELL, (half - file_index) * CELL
+
+
+def line_offsets():
+    """Board-frame offsets of the grid lines: the cell boundaries inside the grid (+-30 mm)."""
+    half = CELLS * CELL / 2
+    return [-half + k * CELL for k in range(1, CELLS)]
+
+
+def _cyl(m, r, h, z0):
+    """(mass, z of centre, Ixx about own centre, Izz) of a solid cylinder."""
+    return m, z0 + h / 2, m * (3 * r * r + h * h) / 12, m * r * r / 2
+
+
+def _cyl_part(r_out, r_in, h, z0):
+    v = math.pi * (r_out ** 2 - r_in ** 2) * h
+    m = DENSITY * v
+    return m, z0 + h / 2, m * (3 * (r_out ** 2 + r_in ** 2) + h * h) / 12, m * (r_out ** 2 + r_in ** 2) / 2
+
+
+def _combine(parts):
+    """Parts are (m, zc, Ixx, Izz) with Ixx = Iyy (symmetric enough): total about the common centre."""
+    m = sum(p[0] for p in parts)
+    zc = sum(p[0] * p[1] for p in parts) / m
+    ixx = sum(p[2] + p[0] * (p[1] - zc) ** 2 for p in parts)
+    izz = sum(p[3] for p in parts)
+    return m, zc, ixx, izz
+
+
+def mass_properties(name):
+    """(mass, z of the centre of mass, Ixx = Iyy, Izz) of a mark, from its solid parts."""
+    rg = GRIP_D / 2
+    if name == 'mark_o':
+        ro = O_D / 2
+        return _combine([
+            _cyl_part(ro, 0, O_FLOOR, 0),                           # floor
+            _cyl_part(ro, ro - O_WALL, BASE_H - O_FLOOR, O_FLOOR),  # ring wall above the floor
+            _cyl_part(rg, 0, GRIP_TOP - O_FLOOR, O_FLOOR),          # handle
+        ])
+    # X: the handle, full height, and four arms from its surface outwards (Ixx = Iyy by symmetry)
+    arm = X_LEN / 2 - rg
+    ma = DENSITY * arm * X_W * BASE_H
+    rc = rg + arm / 2                                               # arm centre from the axis
+    arms_izz = 4 * (ma * (arm ** 2 + X_W ** 2) / 12 + ma * rc ** 2)
+    arms_ixx = 4 * ma * (BASE_H ** 2) / 12 + arms_izz / 2           # perpendicular axis, in-plane half
+    arms = (4 * ma, BASE_H / 2, arms_ixx, arms_izz)
+    return _combine([_cyl_part(rg, 0, GRIP_TOP, 0), arms])
+
+
+# --- SDF ----------------------------------------------------------------------------------------
+def _material(rgb, spec=0.1):
+    r, g, b = rgb
+    return (f'<material><ambient>{r} {g} {b} 1</ambient><diffuse>{r} {g} {b} 1</diffuse>'
+            f'<specular>{spec} {spec} {spec} 1</specular></material>')
+
+
+def _friction():
+    return f'        <surface><friction><ode><mu>{MU}</mu><mu2>{MU}</mu2></ode></friction></surface>\n'
+
+
+def _box(kind, name, size, pose, rgb=None, extra=''):
+    sx, sy, sz = size
+    x, y, z, yaw = pose
+    mat = f'        {_material(rgb, 0.05)}\n' if rgb else ''
+    return (f'      <{kind} name="{name}">\n'
+            f'        <pose>{x:.6f} {y:.6f} {z:.6f} 0 0 {yaw:.6f}</pose>\n'
+            f'        <geometry><box><size>{sx:.6f} {sy:.6f} {sz:.6f}</size></box></geometry>\n'
+            f'{mat}{extra}'
+            f'      </{kind}>\n')
+
+
+def _cylinder(kind, name, d, h, z, extra=''):
+    return (f'      <{kind} name="{name}">\n'
+            f'        <pose>0 0 {z:.6f} 0 0 0</pose>\n'
+            f'        <geometry><cylinder><radius>{d / 2:.6f}</radius><length>{h:.6f}</length></cylinder></geometry>\n'
+            f'{extra}'
+            f'      </{kind}>\n')
+
+
+def board_sdf():
+    grid = CELLS * CELL
+    plate = grid + 2 * BORDER
+    lines = []
+    # The grid lines are drawn as dark strips 0.5 mm proud of the plate, for the renderer only; the
+    # printed plate has them as grooves. The collision surface is one flat box with its top at z = 0.
+    for k, off in enumerate(line_offsets()):
+        lines.append(_box('visual', f'line_x{k}', (grid, LINE_W, 0.0005), (0, off, 0.00025, 0), LINE))
+        lines.append(_box('visual', f'line_y{k}', (LINE_W, grid, 0.0005), (off, 0, 0.00025, 0), LINE))
+    return (
+        '<?xml version="1.0"?>\n'
+        '<!-- GENERATED by lite6_tictactoe.make_models: edit that file, not this one. -->\n'
+        '<sdf version="1.9">\n'
+        '  <model name="tictactoe_board">\n'
+        '    <static>true</static>\n'
+        '    <link name="board">\n'
+        + _box('collision', 'surface', (plate, plate, THICKNESS), (0, 0, -THICKNESS / 2, 0),
+               extra='        <surface><friction><ode><mu>0.6</mu><mu2>0.6</mu2></ode></friction></surface>\n')
+        + _box('visual', 'plate', (plate, plate, THICKNESS), (0, 0, -THICKNESS / 2, 0), LIGHT)
+        + ''.join(lines) +
+        '    </link>\n'
+        '  </model>\n'
+        '</sdf>\n')
+
+
+def mark_sdf(name):
+    m, zc, ixx, izz = mass_properties(name)
+    rgb = COLOURS[name]
+    if name == 'mark_o':
+        # The ring is solid in the collision model: nothing ever reaches inside it (the fingertips
+        # stay above BASE_H), and a solid disc gives the physics engine simpler contacts.
+        coll = _cylinder('collision', 'base', O_D, BASE_H, BASE_H / 2, _friction())
+    else:
+        coll = ''.join(_box('collision', f'bar{k}', (X_LEN, X_W, BASE_H), (0, 0, BASE_H / 2, yaw),
+                            extra=_friction())
+                       for k, yaw in enumerate((math.pi / 4, -math.pi / 4)))
+    coll += _cylinder('collision', 'grip', GRIP_D, GRIP_TOP - BASE_H, BASE_H + (GRIP_TOP - BASE_H) / 2,
+                      _friction())
+    # The visual is the printable mesh itself (mm, hence the scale), so what is seen is what is printed.
+    visual = ('      <visual name="body">\n'
+              f'        <geometry><mesh><uri>meshes/{name}.stl</uri><scale>0.001 0.001 0.001</scale></mesh></geometry>\n'
+              f'        {_material(rgb, 0.2)}\n'
+              '      </visual>\n')
+    return (
+        '<?xml version="1.0"?>\n'
+        '<!-- GENERATED by lite6_tictactoe.make_models: edit that file, not this one. -->\n'
+        '<sdf version="1.9">\n'
+        f'  <model name="{name}">\n'
+        '    <link name="mark">\n'
+        '      <inertial>\n'
+        f'        <pose>0 0 {zc:.6f} 0 0 0</pose>\n'
+        f'        <mass>{m:.6f}</mass>\n'
+        f'        <inertia><ixx>{ixx:.4e}</ixx><iyy>{ixx:.4e}</iyy><izz>{izz:.4e}</izz>'
+        '<ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>\n'
+        '      </inertial>\n'
+        + coll + visual +
+        '    </link>\n'
+        '  </model>\n'
+        '</sdf>\n')
+
+
+def model_config(name, description):
+    return ('<?xml version="1.0"?>\n'
+            '<model>\n'
+            f'  <name>{name}</name>\n'
+            '  <version>1.0</version>\n'
+            '  <sdf version="1.9">model.sdf</sdf>\n'
+            '  <author>\n    <name>cazevedo</name>\n    <email>cazevedo@ipn.pt</email>\n  </author>\n'
+            f'  <description>{description}</description>\n'
+            '</model>\n')
+
+
+def models():
+    """{model name: (model.sdf text, model.config text)}."""
+    grip = f'handle D {GRIP_D * 1000:.0f} mm, {GRIP_TOP * 1000:.0f} mm high'
+    return {
+        'tictactoe_board': (board_sdf(), model_config(
+            'tictactoe_board', f'Tic-tac-toe board: {CELLS} x {CELLS} cells of {CELL * 1000:.0f} mm.')),
+        'mark_x': (mark_sdf('mark_x'), model_config(
+            'mark_x', f'Tic-tac-toe X: two crossed bars {X_LEN * 1000:.0f} x {X_W * 1000:.0f} mm, {grip}.')),
+        'mark_o': (mark_sdf('mark_o'), model_config(
+            'mark_o', f'Tic-tac-toe O: ring D {O_D * 1000:.0f} mm, {grip}.')),
+    }
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit('usage: python3 -m lite6_tictactoe.make_models MODELS_DIR')
+    root = pathlib.Path(sys.argv[1])
+    for name, (sdf, config) in models().items():
+        d = root / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / 'model.sdf').write_text(sdf, newline='\n')
+        (d / 'model.config').write_text(config, newline='\n')
+        print(f'wrote {d}')
+
+
+if __name__ == '__main__':
+    main()

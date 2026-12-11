@@ -29,14 +29,15 @@ real arm); the simulated gripper is widened to match (see `src/xarm_gazebo/LAB.m
 open (`finger_joint1` = 0.0089), then closed (0). The fingertips reach about 6 mm beyond
 `link_tcp`, so they are then 11 mm above the surface: 5 mm over the X's bars at any yaw of the
 gripper, with 14 mm of cylinder between the fingers. Lower than about 15 mm, the fingertips land on
-the bars. Closed on a mark, `finger_joint1` stops at about 6.2-7 mm (0 means it closed on
+the bars. Closed on a mark, `finger_joint1` stops at about 2.2-3 mm (0 means it closed on
 nothing), and the action still reports success: read `/joint_states` to know whether a mark is
 held. **Release with the mark resting on the surface** (`link_tcp` back at 17 mm): released 1 mm
 above it, the mark drops and the opening fingers drag it up to about 3 mm.
 
-Measured in Gazebo (`lab sim`, 2026-12-10, the board of grid lines only): X and O picked from the
-supply rows and placed on a1, a2, b1, b2, c2, c3, with no slip while lifted and, released on the
-table, within 1.6 mm of the cell centre. Earlier, released 1 mm above the surface, up to 3.4 mm. Every
+Measured in Gazebo (`lab sim`, 2026-12-11, the board of grid lines only, the fingers set to the real
+gripper's gap): X and O picked from the supply rows and placed on a1, a2, b1, b2, c2, c3, with no
+slip while lifted and, released on the table, within 3.1 mm of the cell centre (five within 2 mm).
+Cylinders of 22, 25 and 30 mm are held, 18 mm is not. Earlier, released 1 mm above the surface, up to 3.4 mm. Every
 cell and every supply place has an inverse kinematic solution with the
 tool vertical at 17 mm and at 60 mm, the nearest joint limit 30° away.
 

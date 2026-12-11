@@ -35,10 +35,10 @@ from tempfile import NamedTemporaryFile
 # robot_description, so the image's packages stay untouched.
 LITE_GRIPPER_MIMIC_PLUGIN = 'gz::sim::systems::GazeboMimicJointPlugin'
 # The upstream model's fingers close to a gap of about 4.8 mm and open to 22.6 mm (measured in
-# Gazebo); the lab's real gripper does not hold 11 mm and holds 25 mm (2026-12-10). Each finger is
-# moved outwards by this much, so the simulated gap runs from about 12.8 mm to 30.6 mm with the same
-# 8.9 mm of travel per finger. PROVISIONAL: to be set from the real gripper's measured gap.
-LITE_GRIPPER_FINGER_SHIFT = 0.004   # m
+# Gazebo); the lab's real gripper closes to a gap of about 21 mm (2026-12-11, fully closed, measured
+# from a photo) and holds 25 mm. Each finger is moved outwards by this much, so the simulated gap runs
+# from about 20.8 mm to 38.6 mm with the same 8.9 mm of travel per finger.
+LITE_GRIPPER_FINGER_SHIFT = 0.008   # m
 
 
 def lab_widen_lite_gripper(xml, shift=LITE_GRIPPER_FINGER_SHIFT):
